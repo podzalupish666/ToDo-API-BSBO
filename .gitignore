@@ -1,8 +1,15 @@
 # Игнорируемые файлы для git
 venv/
+.venv/
+.vscode/
+.idea/
+.pytest_cache/
 __pycache__/
 *.pyc
 .env
 .DS_Store
 *.db
+*.sqlite
 *.sqlite3
+*.log
+Thumbs.db
