@@ -4,7 +4,8 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 import main
-from routers import tasks as api
+from routers import stats, tasks as api
+from schemas import TaskCreate, TaskUpdate
 
 
 class TaskTests(unittest.IsolatedAsyncioTestCase):
@@ -30,19 +31,19 @@ class TaskTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(data["count"], len(ids))
 
     async def test_stats(self):
-        stats = await api.get_tasks_stats()
-        self.assertEqual(stats["total_tasks"], 4)
-        self.assertEqual(stats["by_quadrant"], {"Q1": 1, "Q2": 1, "Q3": 1, "Q4": 1})
-        self.assertEqual(stats["by_status"], {"completed": 1, "pending": 3})
+        result = await stats.get_tasks_stats()
+        self.assertEqual(result["total_tasks"], 4)
+        self.assertEqual(result["by_quadrant"], {"Q1": 1, "Q2": 1, "Q3": 1, "Q4": 1})
+        self.assertEqual(result["by_status"], {"completed": 1, "pending": 3})
 
     async def test_repeated_quadrant_and_empty_list(self):
         tasks = [{"quadrant": "Q2", "completed": True} for _ in range(2)]
-        with patch.object(api, "tasks_db", tasks):
+        with patch.object(stats, "tasks_db", tasks):
             for count in (2, 0):
-                stats = await api.get_tasks_stats()
-                self.assertEqual(stats["total_tasks"], count)
-                self.assertEqual(stats["by_status"], {"completed": count, "pending": 0})
-                self.assertEqual(stats["by_quadrant"], {"Q1": 0, "Q2": count, "Q3": 0, "Q4": 0})
+                result = await stats.get_tasks_stats()
+                self.assertEqual(result["total_tasks"], count)
+                self.assertEqual(result["by_status"], {"completed": count, "pending": 0})
+                self.assertEqual(result["by_quadrant"], {"Q1": 0, "Q2": count, "Q3": 0, "Q4": 0})
                 tasks.clear()
 
     async def test_search(self):
@@ -64,3 +65,15 @@ class TaskTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(value=value), self.assertRaises(HTTPException) as error:
                 await handler(value)
             self.assertEqual(error.exception.status_code, code)
+
+    async def test_crud(self):
+        with patch.object(api, "tasks_db", []):
+            task = await api.create_task(TaskCreate(
+                title="Тест", is_important=True, is_urgent=False))
+            self.assertEqual(task["quadrant"], "Q2")
+            await api.update_task(task["id"], TaskUpdate(is_urgent=True))
+            self.assertEqual(task["quadrant"], "Q1")
+            await api.complete_task(task["id"])
+            self.assertIsNotNone(task["completed_at"])
+            await api.delete_task(task["id"])
+            self.assertEqual(api.tasks_db, [])

@@ -1,56 +1,17 @@
 from datetime import datetime
-from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
+
+from database import QUADRANTS, STATUSES, tasks_db
+from schemas import TaskCreate, TaskResponse, TaskUpdate
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
-QUADRANTS = ("Q1", "Q2", "Q3", "Q4")
-STATUSES = {"completed": True, "pending": False}
 
-# Временное хранилище (позже будет заменено на PostgreSQL)
-tasks_db: list[dict[str, Any]] = [
-    {
-        "id": 1,
-        "title": "Сдать проект по FastAPI",
-        "description": "Завершить разработку API и написать документацию",
-        "is_important": True,
-        "is_urgent": True,
-        "quadrant": "Q1",
-        "completed": False,
-        "created_at": datetime.now()
-    },
-    {
-        "id": 2,
-        "title": "Изучить SQLAlchemy",
-        "description": "Прочитать документацию и попробовать примеры",
-        "is_important": True,
-        "is_urgent": False,
-        "quadrant": "Q2",
-        "completed": False,
-        "created_at": datetime.now()
-    },
-    {
-        "id": 3,
-        "title": "Сходить на лекцию",
-        "description": None,
-        "is_important": False,
-        "is_urgent": True,
-        "quadrant": "Q3",
-        "completed": False,
-        "created_at": datetime.now()
-    },
-    {
-        "id": 4,
-        "title": "Посмотреть сериал",
-        "description": "Новый сезон любимого сериала",
-        "is_important": False,
-        "is_urgent": False,
-        "quadrant": "Q4",
-        "completed": True,
-        "created_at": datetime.now()
-    },
-]
+def quadrant_for(task: dict) -> str:
+    if task["is_important"]:
+        return "Q1" if task["is_urgent"] else "Q2"
+    return "Q3" if task["is_urgent"] else "Q4"
 
 
 @router.get("", summary="Все задачи")
@@ -65,22 +26,6 @@ async def get_tasks_by_quadrant(quadrant: str) -> dict:
 
     tasks = [task for task in tasks_db if task["quadrant"] == quadrant]
     return {"quadrant": quadrant, "count": len(tasks), "tasks": tasks}
-
-
-@router.get("/stats", summary="Статистика по квадрантам и статусам")
-async def get_tasks_stats() -> dict:
-    by_quadrant = dict.fromkeys(QUADRANTS, 0)
-    by_status = dict.fromkeys(STATUSES, 0)
-    for task in tasks_db:
-        by_quadrant[task["quadrant"]] += 1
-        status = "completed" if task["completed"] else "pending"
-        by_status[status] += 1
-
-    return {
-        "total_tasks": len(tasks_db),
-        "by_quadrant": by_quadrant,
-        "by_status": by_status,
-    }
 
 
 @router.get("/status/{status}", summary="Задачи по статусу")
@@ -107,8 +52,8 @@ async def search_tasks(q: str = Query(description="Минимум два сим�
     return {"query": query, "count": len(tasks), "tasks": tasks}
 
 
-# Объявляем после /stats и /search, чтобы не принять имя маршрута за ID.
-@router.get("/{task_id}", summary="Задача по ID")
+# Поиск объявлен до маршрута с ID.
+@router.get("/{task_id}", response_model=TaskResponse, summary="Задача по ID")
 async def get_task_by_id(task_id: int) -> dict:
     for task in tasks_db:
         if task["id"] == task_id:
@@ -116,7 +61,36 @@ async def get_task_by_id(task_id: int) -> dict:
     raise HTTPException(404, "Задача не найдена")
 
 
-@router.post("", summary="Пример приёма данных без схемы")
-async def preview_task(task: dict) -> dict:
-    """Возвращает входные данные без записи в хранилище."""
+
+@router.post("", response_model=TaskResponse, status_code=201)
+async def create_task(task: TaskCreate) -> dict:
+    data = task.model_dump()
+    data.update(
+        id=max((t["id"] for t in tasks_db), default=0) + 1,
+        quadrant=quadrant_for(data), completed=False,
+        created_at=datetime.now(), completed_at=None,
+    )
+    tasks_db.append(data)
+    return data
+
+
+@router.put("/{task_id}", response_model=TaskResponse)
+async def update_task(task_id: int, changes: TaskUpdate) -> dict:
+    task = await get_task_by_id(task_id)
+    previous = task["completed"]
+    task.update(changes.model_dump(exclude_unset=True))
+    task["quadrant"] = quadrant_for(task)
+    if task["completed"] != previous:
+        task["completed_at"] = datetime.now() if task["completed"] else None
     return task
+
+
+@router.patch("/{task_id}/complete", response_model=TaskResponse)
+async def complete_task(task_id: int) -> dict:
+    return await update_task(task_id, TaskUpdate(completed=True))
+
+
+@router.delete("/{task_id}", status_code=204)
+async def delete_task(task_id: int) -> Response:
+    tasks_db.remove(await get_task_by_id(task_id))
+    return Response(status_code=204)
