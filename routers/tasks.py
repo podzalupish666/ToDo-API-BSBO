@@ -2,7 +2,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Query, Response
 
-from database import QUADRANTS, STATUSES, tasks_db
+from memory import QUADRANTS, STATUSES, tasks_db
 from schemas import TaskCreate, TaskResponse, TaskUpdate
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])

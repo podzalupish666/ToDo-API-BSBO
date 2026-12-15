@@ -1,49 +1,36 @@
-from datetime import datetime
-from typing import Any
+import os
+import ssl
+from pathlib import Path
 
-QUADRANTS = ("Q1", "Q2", "Q3", "Q4")
-STATUSES = {"completed": True, "pending": False}
+from dotenv import load_dotenv
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
-# Временное хранилище (позже будет заменено на PostgreSQL)
-tasks_db: list[dict[str, Any]] = [
-    {
-        "id": 1,
-        "title": "Сдать проект по FastAPI",
-        "description": "Завершить разработку API и написать документацию",
-        "is_important": True,
-        "is_urgent": True,
-        "quadrant": "Q1",
-        "completed": False,
-        "created_at": datetime.now()
+from models import Base
+
+ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT / ".env")
+url = os.environ["DATABASE_URL"]
+tls = ssl.create_default_context(cafile=ROOT / "prod-ca-2021.crt")
+engine = create_async_engine(
+    url,
+    poolclass=NullPool,
+    hide_parameters=True,
+    connect_args={
+        "ssl": tls,
+        "statement_cache_size": 0,
+        "prepared_statement_cache_size": 0,
+        "timeout": 15,
     },
-    {
-        "id": 2,
-        "title": "Изучить SQLAlchemy",
-        "description": "Прочитать документацию и попробовать примеры",
-        "is_important": True,
-        "is_urgent": False,
-        "quadrant": "Q2",
-        "completed": False,
-        "created_at": datetime.now()
-    },
-    {
-        "id": 3,
-        "title": "Сходить на лекцию",
-        "description": None,
-        "is_important": False,
-        "is_urgent": True,
-        "quadrant": "Q3",
-        "completed": False,
-        "created_at": datetime.now()
-    },
-    {
-        "id": 4,
-        "title": "Посмотреть сериал",
-        "description": "Новый сезон любимого сериала",
-        "is_important": False,
-        "is_urgent": False,
-        "quadrant": "Q4",
-        "completed": True,
-        "created_at": datetime.now()
-    },
-]
+)
+AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
+
+
+async def init_db():
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+
+async def get_async_session():
+    async with AsyncSessionLocal() as session:
+        yield session

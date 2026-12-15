@@ -13,3 +13,7 @@ __pycache__/
 *.sqlite3
 *.log
 Thumbs.db
+.env.*
+!.env.example
+*.pem
+*.key

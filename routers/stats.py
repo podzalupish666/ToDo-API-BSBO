@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from database import QUADRANTS, STATUSES, tasks_db
+from memory import QUADRANTS, STATUSES, tasks_db
 
 router = APIRouter(prefix="/stats", tags=["statistics"])
 
