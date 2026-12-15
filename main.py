@@ -1,24 +1,47 @@
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
 
+from fastapi import FastAPI, HTTPException
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from database import engine, init_db
+from dependencies import DB
 from routers import stats, tasks
+from scheduler import start_scheduler, update_task_urgency
+
+
+@asynccontextmanager
+async def lifespan(app):
+    await init_db()
+    await update_task_urgency()
+    scheduler = start_scheduler()
+    try:
+        yield
+    finally:
+        scheduler.shutdown(wait=False)
+        await engine.dispose()
+
 
 app = FastAPI(
-    title="ToDo лист API",
-    description="API для управления задачами с использованием матрицы Эйзенхауэра",
-    version="1.0.0",
+    title="ToDo API", version="2.0.0", lifespan=lifespan,
+    description="Задачи по матрице Эйзенхауэра с расчётом сроков",
     contact={"name": "Имеков Тамир Андреевич"},
 )
-API_PREFIX = "/api/v1"
+API_PREFIX = "/api/v2"
 app.include_router(tasks.router, prefix=API_PREFIX)
 app.include_router(stats.router, prefix=API_PREFIX)
 
 
-@app.get("/", summary="Информация об API")
-async def welcome() -> dict:
-    return {
-        "message": "Привет, студент!",
-        "api_title": app.title,
-        "api_description": app.description,
-        "api_version": app.version,
-        "api_author": app.contact["name"],
-    }
+@app.get("/")
+async def info():
+    return {"api_title": app.title, "api_version": app.version,
+            "api_description": app.description, "api_author": app.contact["name"]}
+
+
+@app.get("/health")
+async def health(db: DB):
+    try:
+        await db.execute(text("SELECT 1"))
+    except (SQLAlchemyError, OSError, TimeoutError):
+        raise HTTPException(503, "Нет подключения к базе данных")
+    return {"status": "healthy", "database": "connected"}

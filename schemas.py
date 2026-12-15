@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -15,7 +15,7 @@ class TaskBase(InputModel):
     title: Title
     description: Description | None = None
     is_important: bool
-    is_urgent: bool
+    deadline_at: date | None = None
 
 
 class TaskCreate(TaskBase):
@@ -26,12 +26,12 @@ class TaskUpdate(InputModel):
     title: Title | None = None
     description: Description | None = None
     is_important: bool | None = None
-    is_urgent: bool | None = None
+    deadline_at: date | None = None
     completed: bool | None = None
 
     @model_validator(mode="after")
     def check_fields(self):
-        for name in self.model_fields_set - {"description"}:
+        for name in self.model_fields_set - {"description", "deadline_at"}:
             if getattr(self, name) is None:
                 raise ValueError(f"{name} не может быть null")
         return self
@@ -44,3 +44,6 @@ class TaskResponse(TaskBase):
     completed: bool
     created_at: datetime
     completed_at: datetime | None = None
+    is_urgent: bool
+    days_until_deadline: int | None
+    status_message: str
