@@ -1,7 +1,7 @@
 from datetime import date, datetime
 
-from sqlalchemy import String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import ForeignKey, String, Text, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from utils import days_left
 from .base import Base
@@ -11,6 +11,10 @@ class Task(Base):
     __tablename__ = "tasks"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("todo_practice.users.id", ondelete="CASCADE"), index=True
+    )
+    owner = relationship("User", back_populates="tasks")
     title: Mapped[str] = mapped_column(String(256))
     description: Mapped[str | None] = mapped_column(Text)
     is_important: Mapped[bool] = mapped_column(default=False)

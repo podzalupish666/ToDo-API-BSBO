@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import or_, select
 
-from dependencies import DB, Scope
+from dependencies import CurrentUser, DB, Scope
 from models import Task
 from schemas import TaskCreate, TaskResponse, TaskUpdate
 from utils import refresh_priority, today
@@ -68,8 +68,8 @@ async def by_id(task_id: int, db: DB, scope: Scope):
 
 
 @router.post("", response_model=TaskResponse, status_code=201)
-async def create_task(data: TaskCreate, db: DB):
-    task = Task(**data.model_dump())
+async def create_task(data: TaskCreate, db: DB, user: CurrentUser):
+    task = Task(**data.model_dump(), user_id=user.id)
     refresh_priority(task)
     db.add(task)
     await db.commit()
